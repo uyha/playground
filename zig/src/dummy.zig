@@ -1,0 +1,3 @@
+comptime {
+    @compileLog("A");
+}
