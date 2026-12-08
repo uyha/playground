@@ -15,17 +15,15 @@ pub fn Closure(Context: type, callback: anytype) type {
             }
             break :types types;
         };
-        const param_attrs: [len]std.lang.Type.Fn.ParamAttributes = @splat(.{});
-
         pub const Erased = *const @Fn(
             &param_types,
-            &param_attrs,
+            &@splat(.{}),
             info.return_type.?,
             info.attrs,
         );
 
         pub fn erased(_: *const Self) Erased {
-            return comptime switch (len) {
+            return switch (len) {
                 1 => struct {
                     fn f(ctx: *const anyopaque) Return {
                         const self: *const Self = @ptrCast(@alignCast(ctx));
@@ -48,7 +46,7 @@ pub fn Closure(Context: type, callback: anytype) type {
                         return callback(self.context, t1, t2);
                     }
                 }.f,
-                else => @compileError(""),
+                else => @compileError("Unsupported amount of parameters"),
             };
         }
     };
@@ -57,23 +55,21 @@ pub fn closure(context: anytype, callback: anytype) Closure(@TypeOf(context), ca
     return .{ .context = context };
 }
 
-pub const Message = struct { a: usize };
-
-pub const MessageSource = struct {
+pub const DataSource = struct {
     contexts: std.ArrayList(*const anyopaque),
     callbacks: std.ArrayList(Callback),
 
-    pub const empty: MessageSource = .{ .contexts = .empty, .callbacks = .empty };
+    pub const empty: DataSource = .{ .contexts = .empty, .callbacks = .empty };
 
-    pub const Callback = *const fn (*const anyopaque, message: Message) void;
+    pub const Callback = *const fn (*const anyopaque, message: []const u8) void;
 
-    pub fn deinit(self: *MessageSource, gpa: std.mem.Allocator) void {
+    pub fn deinit(self: *DataSource, gpa: std.mem.Allocator) void {
         self.contexts.deinit(gpa);
         self.callbacks.deinit(gpa);
     }
 
-    pub fn onMessage(
-        self: *MessageSource,
+    pub fn onData(
+        self: *DataSource,
         gpa: std.mem.Allocator,
         context: *const anyopaque,
         callback: Callback,
@@ -84,7 +80,7 @@ pub const MessageSource = struct {
         try self.callbacks.append(gpa, callback);
     }
 
-    pub fn invoke(self: *const MessageSource, message: Message) void {
+    pub fn invoke(self: *const DataSource, message: []const u8) void {
         for (self.contexts.items, self.callbacks.items) |context, callback| {
             callback(context, message);
         }
@@ -92,25 +88,34 @@ pub const MessageSource = struct {
 };
 
 pub fn main(init: std.process.Init) !void {
-    const c = closure(.{ .a = 1 }, struct {
-        fn f(ctx: anytype, message: Message) void {
-            std.debug.print("{} {}\n", .{ ctx, message });
-        }
-    }.f);
-    const d = closure(.{ .b = 1 }, struct {
-        fn f(ctx: anytype, message: Message) void {
-            std.debug.print("{} {}\n", .{ ctx, message });
-        }
-    }.f);
-
-    var source: MessageSource = .empty;
+    var source: DataSource = .empty;
     defer source.deinit(init.gpa);
 
-    try source.onMessage(init.gpa, &c, c.erased());
-    try source.onMessage(init.gpa, &d, d.erased());
+    var total: u8 = 0;
+    const count = closure(&total, struct {
+        fn f(ctx: *u8, message: []const u8) void {
+            ctx.* += 1;
+            std.debug.print("Received {s}, total {}\n", .{ message, ctx.* });
+        }
+    }.f);
+    try source.onData(init.gpa, &count, count.erased());
 
-    source.invoke(.{ .a = 1 });
-    source.invoke(.{ .a = 2 });
+    const announce = closure("closure", struct {
+        fn f(ctx: []const u8, message: []const u8) void {
+            std.debug.print("{s} received {s}\n", .{ ctx, message });
+        }
+    }.f);
+    try source.onData(init.gpa, &announce, announce.erased());
+
+    const annonymous = closure(.{ .some = .field }, struct {
+        fn f(ctx: anytype, message: []const u8) void {
+            std.debug.print("no name struct {} received {s}\n", .{ ctx, message });
+        }
+    }.f);
+    try source.onData(init.gpa, &annonymous, annonymous.erased());
+
+    source.invoke("hello");
+    source.invoke("world");
 }
 
 const std = @import("std");
