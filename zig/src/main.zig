@@ -1,20 +1,8 @@
-pub inline fn repeat(
-    many: anytype,
-    comptime len: usize,
-) [many.len * len]@typeInfo(@TypeOf(many)).array.child {
-    const Many = @TypeOf(many);
-    const multi: [len]Many = @splat(many);
-    const ptr: *const [many.len * len]@typeInfo(Many).array.child = @ptrCast(&multi);
-    return ptr.*;
-}
-pub inline fn iden(value: anytype) @TypeOf(value) {
-    return value;
-}
-pub fn main(init: Init) !void {
-    try std.Io.File.stdout().writeStreamingAll(init.io, "Hello, World!\n");
+pub fn rand(io: std.Io) !void {
+    try std.Io.File.stdout().writeStreamingAll(io, "Hello, World!\n");
 
     var random = std.Random.DefaultPrng.init(
-        @bitCast(std.Io.Clock.boot.now(init.io).toMicroseconds()),
+        @bitCast(std.Io.Clock.boot.now(io).toMicroseconds()),
     );
     const rng = random.random();
 
@@ -23,12 +11,20 @@ pub fn main(init: Init) !void {
 
     (&(if (rng.boolean()) a else b)).* += 1;
     std.debug.print("{} {}\n", .{ a, b });
+}
 
-    const A = struct {
-        const E = enum {};
-    }.E;
+pub fn errdef() !void {
+    errdefer std.debug.print("error defered\n", .{});
 
-    std.debug.print("{*} {*}\n", .{ &@typeInfo(A), &@typeInfo(A) });
+    const result: error{A}!void = error.A;
+
+    // return result;
+    return try result;
+}
+pub fn main(init: Init) !void {
+    _ = &init;
+
+    std.debug.print("{}\n", .{@TypeOf("abc".*)});
 }
 
 const std = @import("std");
