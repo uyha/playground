@@ -21,6 +21,7 @@ fn addPlayground(
     const exe = b.addExecutable(.{ .name = name, .root_module = mod });
 
     const run_cmd = b.addRunArtifact(exe);
+    run_cmd.addPassthruArgs();
     const run_step = b.step(name, "");
     run_step.dependOn(&run_cmd.step);
 
@@ -39,8 +40,11 @@ pub fn build(b: *std.Build) void {
             "align",
             "arena_usage",
             "bitcast",
+            "cat",
             "closure",
+            "comptime_known",
             "distinct",
+            "echo",
             "enum_map",
             "fanotify",
             "for-break",
