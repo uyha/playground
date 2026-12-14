@@ -7,7 +7,7 @@ pub fn main(init: std.process.Init) !void {
     var stdout_writer = std.Io.File.stdout().writer(init.io, &out);
     const writer: *std.Io.Writer = &stdout_writer.interface;
 
-    while (reader.peekByte()) |c| : (_ = try reader.discard(.limited(1))) {
+    while (reader.takeByte()) |c| {
         try writer.writeByte(c);
 
         if (c == '\n') {
